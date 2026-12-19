@@ -17,29 +17,8 @@ import Storage
                 Breakdown(model: model, family: family)
             }
         }
-        .defaultSize(width: 560, height: 440)
+        .defaultSize(width: 610, height: 510)
         .commands { CommandGroup(replacing: .newItem) {} }
-    }
-}
-
-@MainActor
-final class Inventory: ObservableObject {
-    @Published var reports: [Family: Report] = [:]
-    @Published var scanning = false
-    private var lastScan = Date.distantPast
-
-    func refresh(force: Bool = false) {
-        guard !scanning, force || Date().timeIntervalSince(lastScan) > 60 else { return }
-        scanning = true
-        Task {
-            let result = await Task.detached(priority: .utility) {
-                let scanner = Storage.Scanner()
-                return Dictionary(uniqueKeysWithValues: Family.allCases.map { ($0, scanner.scan($0)) })
-            }.value
-            reports = result
-            lastScan = Date()
-            scanning = false
-        }
     }
 }
 
@@ -89,13 +68,15 @@ struct Summary: View {
             .padding(8)
         }
         .padding(6).frame(width: 256)
-        .onAppear { model.refresh() }
+        .onAppear { model.appear() }
+        .onDisappear { model.disappear() }
     }
 }
 
 struct Breakdown: View {
     @ObservedObject var model: Inventory
     let family: Family
+    @State private var history = false
 
     var body: some View {
         let report = model.reports[family]
@@ -105,27 +86,40 @@ struct Breakdown: View {
                 Spacer()
                 Text(report?.total ?? "Scanning…").font(.title.monospacedDigit())
             }
-            if report?.incomplete == true {
-                Label("Partial scan. Some locations couldn’t be read.", systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
+            Picker("View", selection: $history) {
+                Text("Storage").tag(false)
+                Text("Command History").tag(true)
             }
-            if let report, !report.locations.isEmpty {
-                Text("Select a location to open it in Finder. Each row excludes items listed separately.")
-                    .foregroundStyle(.secondary)
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(report.locations) { item in
-                            LocationRow(item: item)
-                            Divider()
+            .labelsHidden().pickerStyle(.segmented)
+            if history {
+                HistoryView(family: family, revision: model.revision)
+            } else {
+                if !model.watching && !model.scanning {
+                    Text("Live updates unavailable. Refreshing every 15 seconds while open.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if report?.incomplete == true {
+                    Label("Partial scan. Some locations couldn’t be read.", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                }
+                if let report, !report.locations.isEmpty {
+                    Text("Select a location to open it in Finder. Each row excludes items listed separately.")
+                        .foregroundStyle(.secondary)
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(report.locations) { item in
+                                LocationRow(item: item)
+                                Divider()
+                            }
                         }
                     }
+                } else {
+                    VStack {
+                        if report == nil { ProgressView() }
+                        else { Text("No accessible locations found.").foregroundStyle(.secondary) }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-            } else {
-                VStack {
-                    if report == nil { ProgressView() }
-                    else { Text("No accessible locations found.").foregroundStyle(.secondary) }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .padding(20)
@@ -135,7 +129,8 @@ struct Breakdown: View {
                 Label("Refresh", systemImage: "arrow.clockwise")
             }.disabled(model.scanning)
         }
-        .onAppear { model.refresh() }
+        .onAppear { model.appear() }
+        .onDisappear { model.disappear() }
     }
 }
 
