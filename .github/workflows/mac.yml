@@ -12,5 +12,5 @@ jobs:
       - run: ditto -c -k --keepParent .build/Brainspace.app Brainspace.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: Brainspace-macOS
+          name: Brainspace-0.2.0-macOS
           path: Brainspace.zip

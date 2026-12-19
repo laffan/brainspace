@@ -5,6 +5,15 @@ public struct HistoryPage {
     public let partial: Bool
 }
 
+// Release temporary Foundation JSON objects after each record on macOS.
+private func withPool<T>(_ work: () -> T) -> T {
+    #if os(macOS)
+    return autoreleasepool(invoking: work)
+    #else
+    return work()
+    #endif
+}
+
 private struct Log {
     let url: URL
     let modified: Date
@@ -48,20 +57,23 @@ private struct Cursor {
         try file.seek(toOffset: offset)
         guard length > offset, let bytes = try file.read(upToCount: Int(length - offset)) else { return }
         var parsed = 0
-        let records = legacy ? [bytes] : bytes.split(separator: 10, omittingEmptySubsequences: false)
-        for line in records {
-            let terminated = line.endIndex < bytes.endIndex
-            if !line.isEmpty {
-                if let json = try? JSONSerialization.jsonObject(with: line) as? Object {
+        while parsed < bytes.count {
+            let end = legacy ? bytes.endIndex : bytes[parsed...].firstIndex(of: 10) ?? bytes.endIndex
+            let terminated = end < bytes.endIndex
+            if parsed < end {
+                let line = bytes[parsed..<end]
+                let valid = withPool {
+                    guard let json = try? JSONSerialization.jsonObject(with: line) as? Object else { return false }
                     transcript.parse(json, family: family, source: log.url.path)
-                } else if !terminated && !legacy {
+                    return true
+                }
+                if !valid {
                     // A writer may still be appending this line. Retry from its start.
-                    break
-                } else {
+                    if !terminated && !legacy { break }
                     partial = true
                 }
             }
-            parsed += line.count + (terminated ? 1 : 0)
+            parsed = end + (terminated ? 1 : 0)
         }
         offset += UInt64(parsed)
     }

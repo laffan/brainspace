@@ -82,8 +82,8 @@ public struct Scanner {
             let kind = info.st_mode & mode_t(S_IFMT)
             guard kind == mode_t(S_IFREG) || kind == mode_t(S_IFDIR) else { return }
             // Revisit roots with hard links together to preserve cross-root deduplication.
-            if kind == mode_t(S_IFREG) && info.st_nlink > 1 { result.hasLinks = true }
             if info.st_nlink > 1 && kind == mode_t(S_IFREG) {
+                result.hasLinks = true
                 guard seen.insert(FileID(device: info.st_dev, inode: info.st_ino)).inserted else { return }
             }
 
