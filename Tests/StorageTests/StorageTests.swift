@@ -32,6 +32,18 @@ final class StorageTests: XCTestCase {
         }
     }
 
+    func testRenamedAppAndDotIdentity() throws {
+        for (name, id) in [("Dot", "org.example.calendar"), ("OpenAI Dot", "com.openai.example"),
+                           ("Renamed", "com.google.GeminiMacOS"), ("Aibo", "com.anthropic.aibo.macOS")] {
+            let plist = try file("Applications/\(name).app/Contents/Info.plist")
+            try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": id, "CFBundlePackageType": "APPL"],
+                                               format: .xml, options: 0).write(to: plist)
+        }
+        XCTAssertEqual(scanner.scan(.chatGPT).locations.map { $0.url.lastPathComponent }, ["OpenAI Dot.app"])
+        XCTAssertEqual(scanner.scan(.gemini).locations.map { $0.url.lastPathComponent }, ["Renamed.app"])
+        XCTAssertEqual(scanner.scan(.claude).locations.map { $0.url.lastPathComponent }, ["Aibo.app"])
+    }
+
     func testGrouping() throws {
         try file("Library/Group Containers/Q6L2SF6YDW.com.anthropic.aibo.macOS.v2/data")
         try file(".claude/sessions/log")

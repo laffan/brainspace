@@ -32,7 +32,7 @@ public struct Scanner {
         var seen = Set<FileID>()
         var rows: [URL: Location] = [:]
 
-        func walk(_ url: URL, group: Root, top: Bool) {
+        func walk(_ url: URL, group: Root, depth: Int) {
             var info = stat()
             guard lstat(url.path, &info) == 0 else {
                 if errno != ENOENT { report.incomplete = true }
@@ -45,12 +45,12 @@ public struct Scanner {
             }
 
             var bucket = group
-            if !top && group.label != "Application" && group.label != "Virtual machine" {
+            if depth > 0 && group.label != "Application" && group.label != "Virtual machine" {
                 let name = url.lastPathComponent.lowercased()
                 if ["vm_bundles", "vms", "virtual machines", "vm", "vm-bundles"].contains(name)
                     || ["sparsebundle", "sparseimage", "qcow2", "vmdk", "raw", "img"].contains(url.pathExtension.lowercased()) {
                     bucket = Root(url: url, label: "Virtual machine")
-                } else if url.deletingLastPathComponent().path == group.url.path &&
+                } else if depth == 1 &&
                             ["cache", "code cache", "gpucache", "caches", "logs"].contains(name) {
                     bucket = Root(url: url, label: url.lastPathComponent)
                 }
@@ -60,13 +60,13 @@ public struct Scanner {
             guard kind == mode_t(S_IFDIR) else { return }
             do {
                 for child in try FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: nil) {
-                    walk(child, group: bucket, top: false)
+                    walk(child, group: bucket, depth: depth + 1)
                 }
             } catch {
                 report.incomplete = true
             }
         }
-        for root in roots { walk(root.url, group: root, top: true) }
+        for root in roots { walk(root.url, group: root, depth: 0) }
         report.locations = rows.values.sorted {
             $0.bytes == $1.bytes ? $0.url.path < $1.url.path : $0.bytes > $1.bytes
         }

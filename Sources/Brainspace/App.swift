@@ -146,7 +146,9 @@ struct LocationRow: View {
     var body: some View {
         Button {
             let workspace = NSWorkspace.shared
-            if item.url.hasDirectoryPath && !workspace.isFilePackage(atPath: item.url.path) {
+            var directory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: item.url.path, isDirectory: &directory) else { return }
+            if directory.boolValue && !workspace.isFilePackage(atPath: item.url.path) {
                 workspace.open(item.url)
             } else {
                 workspace.activateFileViewerSelecting([item.url])
