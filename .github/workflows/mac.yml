@@ -7,7 +7,7 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - run: swift test
+      - run: BRAINSPACE_TEST_EVENTS=1 swift test
       - run: ./build.sh
       - run: ditto -c -k --keepParent .build/Brainspace.app Brainspace.zip
       - uses: actions/upload-artifact@v4

@@ -26,11 +26,17 @@ public final class Watcher {
             let watcher = Watcher.shared
             var touched = Set<String>()
             for i in 0..<count {
-                if flags[i] & UInt32(kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged) != 0 {
+                if flags[i] & UInt32(kFSEventStreamEventFlagRootChanged | kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped) != 0 {
                     watcher.notify?(nil)
                     return
                 }
+                // A MustScanSubDirs event invalidates the entire containing root.
                 let path = String(cString: names[i])
+                #if DEBUG
+                if ProcessInfo.processInfo.environment["BRAINSPACE_TEST_EVENTS"] != nil {
+                    print("FSEvent", path, flags[i], watcher.roots)
+                }
+                #endif
                 for root in watcher.roots where path == root || path.hasPrefix(root + "/") || root.hasPrefix(path + "/") {
                     touched.insert(root)
                 }

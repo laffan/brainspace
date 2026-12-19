@@ -89,10 +89,15 @@ final class HistoryTests: XCTestCase {
     }
 
     #if os(macOS)
-    @MainActor func testFSEvents() throws {
+    @MainActor func testFSEvents() async throws {
         let observed = expectation(description: "Changed root delivered")
         let watcher = Watcher.shared
-        let path = home.path
+        // FSEvents can exclude the system temporary directory from its journal.
+        let directory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let path = directory.resolvingSymlinksInPath().path
         watcher.notify = { paths in
             if paths?.contains(path) == true {
                 watcher.notify = nil
@@ -104,8 +109,9 @@ final class HistoryTests: XCTestCase {
             _ = watcher.watch([], since: FSEventsGetCurrentEventId())
         }
         XCTAssertTrue(watcher.watch([path], since: FSEventsGetCurrentEventId()))
-        try write("child/log", "update")
-        wait(for: [observed], timeout: 12)
+        try await Task.sleep(for: .milliseconds(500))
+        try Data("update".utf8).write(to: directory.appendingPathComponent("log"))
+        await fulfillment(of: [observed], timeout: 12)
     }
     #endif
 }

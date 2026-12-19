@@ -1,4 +1,4 @@
-# Brainspace
+# Brainspace 0.2.0
 
 A native macOS menu bar app that estimates local disk usage for Claude, ChatGPT and Gemini. Click the brain icon for GB totals. Select a provider to see locations sorted by size. Click a folder to open it in Finder, or click an app or file to reveal it.
 
@@ -15,7 +15,25 @@ open .build/Brainspace.app
 
 For a persistent install, copy `.build/Brainspace.app` to Applications. The build uses local ad hoc signing. GitHub Actions also produces a test build for the runner’s architecture. It is not notarized.
 
-The first scan starts when you open the menu. Reopening after a minute refreshes the totals. Use Refresh to rescan sooner. An asterisk or “Unknown” means the scan encountered a read error. macOS may ask for permission to access another app’s data.
+## Storage updates
+
+A background scan starts at launch. macOS FSEvents marks known storage locations as changed. Opening the menu checks for new locations and refreshes dirty totals. With a window or menu open, changes are batched for 5–15 seconds before rescanning. Closed windows leave changes queued for the next open. A full scan runs every 30 minutes, on Refresh, or after missed events. If monitoring fails, Brainspace rescans every 15 seconds while visible.
+
+A new installation outside the watched locations may require reopening the menu or clicking Refresh. An asterisk or “Unknown” means the scan encountered a read error. macOS may ask for permission to access another app’s data.
+
+## Command History
+
+Select a provider and click **Command History** to read its local CLI session logs. Search commands or working directories, expand long commands, and use Show more for older entries.
+
+| Provider | Source | Shell tools |
+| --- | --- | --- |
+| Claude | `~/.claude/projects/**/*.jsonl` | Claude Code Bash |
+| ChatGPT | `~/.codex/sessions/**/rollout-*.jsonl` | Codex exec_command, shell_command, shell and recorded execution results |
+| Gemini | `~/.gemini/tmp/**/chats/**` | Gemini CLI run_shell_command in JSON and JSONL |
+
+History reflects reported tool calls. An unconfirmed call may never have run. Errors can include denied requests, and completion reflects what the tool reported. A session can refer to a sandbox or remote machine. Brainspace cannot verify host execution, recover deleted history or identify commands missing from the logs.
+
+Brainspace reads history only while the tab is open and reuses file offsets for appended JSONL records. It searches the latest 500 calls across the 32 most recently modified files per provider, retaining up to 100 calls per file. Initial reads use up to the last 2 MiB per JSONL file. Larger legacy JSON files over 4 MiB are skipped. Displayed commands are limited to 2,048 characters. Common credential patterns hide the whole command, but secrets can still appear. Check before sharing screenshots. Brainspace does not save a separate history database, execute commands or display tool output.
 
 ## What counts
 
@@ -29,6 +47,6 @@ Brainspace looks for bundle identifiers in /Applications and ~/Applications, rel
 
 Sizes use allocated blocks and decimal GB. A sparse disk image only contributes the blocks it occupies. VM and cache rows are subtracted from their parent row. Hard links count once per provider and symbolic links are skipped. APFS clones can share blocks, so totals may exceed the space recovered by deleting files.
 
-This is a local, read-only inventory. It does not collect command histories, identify running VMs, or inspect shared Docker stores, arbitrary project folders, custom agent homes or other users’ files. VM files stored outside recognized locations may be missed. No data is sent anywhere.
+This is a local, read-only inventory. It does not identify running VMs or inspect shared Docker stores, arbitrary project folders, custom agent homes or other users’ files. VM files stored outside recognized locations may be missed. No data is sent anywhere.
 
 Run `swift test` to check the scanner against temporary fixtures.
